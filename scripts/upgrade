@@ -208,8 +208,8 @@ ynh_config_add --template=".env.production.sample" --destination="$config"
 ynh_script_progression "Applying migrations..."
 
 pushd "$install_dir/live"
-	ynh_hide_warnings ynh_exec_as_app RAILS_ENV=production LD_PRELOAD=libjemalloc.so bundle exec rails db:migrate --quiet
 	ynh_hide_warnings ynh_exec_as_app RAILS_ENV=production LD_PRELOAD=libjemalloc.so bundle exec rails assets:precompile --quiet
+ynh_hide_warnings ynh_exec_as_app SKIP_POST_DEPLOYMENT_MIGRATIONS=true RAILS_ENV=production LD_PRELOAD=libjemalloc.so bundle exec rails db:migrate --quiet
 
 	# Apply redis namespace migration (https://github.com/mastodon/redis_namespace_migration)
 	ynh_hide_warnings ynh_exec_as_app RAILS_ENV=production COREPACK_ENABLE_DOWNLOAD_PROMPT=0 LD_PRELOAD=libjemalloc.so bin/rails runner rename.rb
@@ -231,6 +231,9 @@ ynh_script_progression "Starting $app's systemd service..."
 ynh_systemctl --service=${app}-web --action="restart" --log_path=/var/log/$app/$app-web.log #--wait_until="Listening on"
 ynh_systemctl --service=${app}-sidekiq --action="start" --log_path=/var/log/$app/$app-sidekiq.log #--wait_until="Schedules Loaded"
 ynh_systemctl --service=${app}-streaming --action="start" --log_path=/var/log/$app/$app-streaming.log #--wait_until="Streaming API now listening"
+pushd "$install_dir/live"
+	ynh_hide_warnings ynh_exec_as_app RAILS_ENV=production LD_PRELOAD=libjemalloc.so bundle exec rails db:migrate --quiet
+popd
 
 #=================================================
 # END OF SCRIPT
