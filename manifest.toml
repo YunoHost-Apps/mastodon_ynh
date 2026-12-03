@@ -93,14 +93,15 @@ ram.runtime = "500M"
     repo = "deb https://packages.redis.io/deb __YNH_DEBIAN_VERSION__ main"
     key = "https://packages.redis.io/gpg"
     packages_from_raw_bash = """
-        if [[ "$YNH_DEBIAN_VERSION" == "bookworm" ]]; then
-            installed="$(dpkg-query --show --showformat='${db:Status-Status} ${Version}' redis-server 2>/dev/null || true)"
-            if [[ "$installed" == "installed "* ]]; then installed="${installed#installed }"; installed="${installed#*:}"; else installed=""; fi
-            if [[ -z "$installed" ]] || dpkg --compare-versions "$installed" lt 7.2; then
+        if [ "$YNH_DEBIAN_VERSION" = "bookworm" ]; then
+            v="$(dpkg-query --show --showformat='${Version}' redis-server 2>/dev/null || true)"
+            v="$(printf '%s' "$v" | sed 's/^[^:]*://')"
+            if [ -z "$v" ] || dpkg --compare-versions "$v" lt 7.2 2>/dev/null; then
                 echo "redis-server"
                 echo "redis-tools"
             fi
         fi
+        true
     """
 
     [resources.database]
