@@ -179,8 +179,23 @@ _mastodon_verify_streaming_unit() {
     done
     [ "${pid:-0}" -gt 0 ] || _mastodon_streaming_fail "$unit" "not running after ${timeout}s"
 
-    # 2. That process really is Node.js >= the required major version
-    exe=$(readlink -f "/proc/$pid/exe") || _mastodon_streaming_fail "$unit" "process $pid disappeared"
+    # 2. That process really is Node.js >= the required major version.
+    # systemd reports the unit running while its main process is still the
+    # systemd-executor, before it has exec'd Node.js, and the executor even
+    # answers --version with the systemd version string; wait for the exec
+    # to land instead of failing on that first sample.
+    exe=""
+    for _ in $(seq 1 30); do
+        pid=$(systemctl show --property=MainPID --value "$unit")
+        [ "${pid:-0}" -gt 0 ] || break
+        exe=$(readlink -f "/proc/$pid/exe" 2> /dev/null || true)
+        if [ -n "$exe" ] && [ -x "$exe" ] && "$exe" --version 2> /dev/null | grep -qE '^v[0-9]+\.'; then
+            break
+        fi
+        exe=""
+        sleep 1
+    done
+    [ -n "$exe" ] || _mastodon_streaming_fail "$unit" "process $pid is not running Node.js after 30s"
     node_version=$("$exe" --version 2> /dev/null) || _mastodon_streaming_fail "$unit" "$exe is not a working Node.js binary"
     node_version="${node_version#v}"
     node_major="${node_version%%.*}"
