@@ -21,7 +21,8 @@ fund = "https://joinmastodon.org/sponsors"
 [integration]
 yunohost = ">= 12.1.40"
 helpers_version = "2.1"
-architectures = "all"
+# Node.js 24 (required by Mastodon 5.0) has no official armv7l (armhf) or x86 (i386) build
+architectures = ["amd64", "arm64"]
 multi_instance = true
 
 ldap = true
@@ -83,7 +84,24 @@ ram.runtime = "500M"
     stream.default = 4000
 
     [resources.apt]
-    packages = "ffmpeg, libvips-tools, libpq-dev, libxml2-dev, libxslt1-dev, file, git, git-core, g++, libprotobuf-dev, protobuf-compiler, pkg-config, gcc, autoconf, bison, build-essential, libssl-dev, libyaml-dev, libreadline6-dev, zlib1g-dev, libncurses5-dev, libffi-dev, libgdbm6, libgdbm-dev, redis-tools, redis-server, rsync, postgresql, postgresql-contrib, libidn11-dev, libicu-dev, libjemalloc-dev, curl, apt-transport-https"
+    packages = "ffmpeg, libvips-tools, libpq-dev, libxml2-dev, libxslt1-dev, file, git, git-core, g++, libprotobuf-dev, protobuf-compiler, pkg-config, gcc, autoconf, bison, build-essential, libssl-dev, libyaml-dev, libreadline6-dev, zlib1g-dev, libncurses5-dev, libffi-dev, libgdbm6, libgdbm-dev, redis-tools, redis-server, rsync, postgresql, postgresql-contrib, libidn11-dev, libicu-dev, libjemalloc-dev, curl, apt-transport-https, iproute2"
+
+    # Mastodon 5.0 needs Redis >= 7.2. Debian 12 ships 7.0, so there redis-server comes
+    # from the official Redis repository, unless a recent enough Redis is already
+    # installed. Debian 13 ships Redis 8, so nothing is added there.
+    [resources.apt.extras.redis]
+    repo = "deb https://packages.redis.io/deb __YNH_DEBIAN_VERSION__ main"
+    key = "https://packages.redis.io/gpg"
+    packages_from_raw_bash = """
+        if [[ "$YNH_DEBIAN_VERSION" == "bookworm" ]]; then
+            installed="$(dpkg-query --show --showformat='${db:Status-Status} ${Version}' redis-server 2>/dev/null || true)"
+            if [[ "$installed" == "installed "* ]]; then installed="${installed#installed }"; installed="${installed#*:}"; else installed=""; fi
+            if [[ -z "$installed" ]] || dpkg --compare-versions "$installed" lt 7.2; then
+                echo "redis-server"
+                echo "redis-tools"
+            fi
+        fi
+    """
 
     [resources.database]
     type = "postgresql"

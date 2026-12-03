@@ -3,6 +3,10 @@
 source _common.sh
 source /usr/share/yunohost/helpers
 
+# Mastodon 5.0 needs Redis >= 7.2
+_mastodon_check_redis_version
+_mastodon_check_nodejs_dir
+
 admin_mail=$(ynh_user_get_info --username=$admin --key=mail)
 # Set `service` settings to support `yunohost app shell` command
 ynh_app_setting_set --key=service --value="$app-web.service"
@@ -124,7 +128,7 @@ ynh_script_progression "Building app..."
 
 pushd "$install_dir/live"
 	gem update --system
-	gem install bundler -v '~> 4.1' --no-document
+	_mastodon_install_bundler
 	ynh_hide_warnings ynh_exec_as_app LD_PRELOAD=libjemalloc.so bundle config deployment 'true'
 	ynh_hide_warnings ynh_exec_as_app LD_PRELOAD=libjemalloc.so bundle config without 'development test'
 	ynh_hide_warnings ynh_exec_as_app LD_PRELOAD=libjemalloc.so bundle config set force_ruby_platform true --quiet
@@ -197,7 +201,8 @@ ynh_script_progression "Starting all systemd services..."
 
 ynh_systemctl --service=${app}-web --action="start" --log_path=/var/log/$app/$app-web.log #--wait_until="Listening on"
 ynh_systemctl --service=${app}-sidekiq --action="start" --log_path=/var/log/$app/$app-sidekiq.log #--wait_until="Schedules Loaded"
-ynh_systemctl --service=${app}-streaming --action="start" --log_path=/var/log/$app/$app-streaming.log #--wait_until="Streaming API now listening"
+# Start streaming and check that it really works (Node.js, PostgreSQL, Redis, NGINX route)
+_mastodon_start_streaming_units "$app-streaming.service"
 
 #=================================================
 # END OF SCRIPT

@@ -13,13 +13,25 @@ if ynh_app_upgrading_from_version_before 4.2.8~ynh2; then
 fi
 
 #=================================================
+# CHECK REQUIREMENTS
+#=================================================
+
+# Mastodon 5.0 needs Redis >= 7.2: fail now, before anything is stopped or replaced
+_mastodon_check_redis_version
+# The nodejs resource has already provisioned the Node.js version from the manifest
+_mastodon_check_nodejs_dir
+
+#=================================================
 # STOP SYSTEMD SERVICE
 #=================================================
 ynh_script_progression "Stopping $app's systemd service..."
 
 ynh_systemctl --service=${app}-web --action="stop" --log_path=/var/log/$app/$app-web.log
 ynh_systemctl --service=${app}-sidekiq --action="stop" --log_path=/var/log/$app/$app-sidekiq.log
-ynh_systemctl --service=${app}-streaming --action="stop" --log_path=/var/log/$app/$app-streaming.log
+# Stop every streaming unit, including extra ones an admin may have added
+# ($app-streaming-1.service...), so none keeps running old code or an old
+# Node.js while sources are replaced and migrations run
+_mastodon_stop_streaming_units
 
 #=================================================
 # ENSURE DOWNWARD COMPATIBILITY
@@ -142,7 +154,7 @@ ynh_script_progression "Building assets..."
 
 pushd "$install_dir/live"
 	gem update --system
-	gem install bundler -v '~> 4.1' --no-document
+	_mastodon_install_bundler
 	ynh_hide_warnings ynh_exec_as_app LD_PRELOAD=libjemalloc.so bundle config deployment 'true'
 	ynh_hide_warnings ynh_exec_as_app LD_PRELOAD=libjemalloc.so bundle config without 'development test'
 	ynh_hide_warnings ynh_exec_as_app LD_PRELOAD=libjemalloc.so bundle config set force_ruby_platform true --quiet
@@ -230,7 +242,13 @@ ynh_script_progression "Starting $app's systemd service..."
 
 ynh_systemctl --service=${app}-web --action="restart" --log_path=/var/log/$app/$app-web.log #--wait_until="Listening on"
 ynh_systemctl --service=${app}-sidekiq --action="start" --log_path=/var/log/$app/$app-sidekiq.log #--wait_until="Schedules Loaded"
-ynh_systemctl --service=${app}-streaming --action="start" --log_path=/var/log/$app/$app-streaming.log #--wait_until="Streaming API now listening"
+
+# Switch any extra streaming unit or local drop-in to the new Node.js, then start
+# every streaming unit and check that each one really works (right Node.js,
+# listening, PostgreSQL and Redis reachable). If not, the upgrade fails and
+# YunoHost restores the pre-upgrade backup.
+_mastodon_sync_streaming_node_paths
+_mastodon_start_streaming_units "${streaming_units_to_start[@]}"
 
 #=================================================
 # END OF SCRIPT
