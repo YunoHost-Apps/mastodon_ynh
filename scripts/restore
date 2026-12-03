@@ -5,6 +5,27 @@ source ../settings/scripts/_common.sh
 source /usr/share/yunohost/helpers
 
 #=================================================
+# RESOLVE THE NODE.JS PROVISIONED FOR THIS RESTORE
+#=================================================
+
+# YunoHost builds the restore environment before it re-provisions the resources,
+# so $nodejs_version may still name the exact build recorded in the archive. The
+# nodejs resource has meanwhile installed the newest build of the manifest's major
+# version, which can differ (or the archived one was garbage-collected).
+# Use the version that exists now.
+nodejs_version=$(ynh_app_setting_get --key=nodejs_version)
+_ynh_load_nodejs_in_path_and_other_tweaks
+_mastodon_check_nodejs_dir
+
+# Mastodon 5.0 needs Redis >= 7.2
+_mastodon_check_redis_version
+
+# Extra streaming units an admin added on this server ($app-streaming-1.service...)
+# survive the app removal and may still run old code or a Node.js build that is
+# gone: stop them all now, they are switched and started again at the end
+_mastodon_stop_streaming_units
+
+#=================================================
 # RESTORE THE APP MAIN DIR
 #=================================================
 ynh_script_progression "Restoring the app main directory..."
@@ -43,7 +64,7 @@ ynh_script_progression "Building app..."
 
 pushd "$install_dir/live"
 	gem update --system
-	gem install bundler -v '~> 2.7' --no-document
+	_mastodon_install_bundler
 	ynh_hide_warnings ynh_exec_as_app LD_PRELOAD=libjemalloc.so bundle install --redownload -j$(getconf _NPROCESSORS_ONLN)
 popd
 
@@ -56,8 +77,10 @@ ynh_restore "/etc/nginx/conf.d/$domain.d/$app.conf"
 
 ynh_restore "/etc/systemd/system/$app-web.service"
 ynh_restore "/etc/systemd/system/$app-sidekiq.service"
-ynh_restore "/etc/systemd/system/$app-streaming.service"
-systemctl enable "$app-web" "$app-sidekiq" "$app-streaming" --quiet
+systemctl enable "$app-web" "$app-sidekiq" --quiet
+# Do not restore the archived streaming unit: it embeds the exact Node.js path of
+# the backup time. Render it again for the Node.js provisioned now.
+ynh_config_add_systemd --service="$app-streaming" --template="mastodon-streaming.service"
 
 yunohost service add "$app-web" --description="$app web service" --log=/var/log/$app/$app-web.log
 yunohost service add "$app-sidekiq" --description="$app sidekiq service" --log=/var/log/$app/$app-sidekiq.log
@@ -75,9 +98,12 @@ ynh_script_progression "Reloading NGINX web server and $app's service..."
 
 ynh_systemctl --service=${app}-web --action="start" --log_path=/var/log/$app/$app-web.log #--wait_until="Listening on"
 ynh_systemctl --service=${app}-sidekiq --action="start" --log_path=/var/log/$app/$app-sidekiq.log #--wait_until="Schedules Loaded"
-ynh_systemctl --service=${app}-streaming --action="start" --log_path=/var/log/$app/$app-streaming.log #--wait_until="Streaming API now listening"
-
 ynh_systemctl --service=nginx --action=reload
+
+# Point extra streaming units or local drop-ins at the current Node.js, then start
+# every streaming unit and check that each one really works
+_mastodon_sync_streaming_node_paths
+_mastodon_start_streaming_units "${streaming_units_to_start[@]}"
 
 #=================================================
 # END OF SCRIPT

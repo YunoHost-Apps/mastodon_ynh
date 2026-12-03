@@ -5,7 +5,7 @@ name = "Mastodon"
 description.en = "Libre and federated social network"
 description.fr = "Réseau social libre et fédéré"
 
-version = "4.7.6~ynh1"
+version = "5.0.0~ynh1"
 
 maintainers = []
 
@@ -21,7 +21,8 @@ fund = "https://joinmastodon.org/sponsors"
 [integration]
 yunohost = ">= 12.1.40"
 helpers_version = "2.1"
-architectures = "all"
+# Node.js 24 (required by Mastodon 5.0) has no official armv7l (armhf) or x86 (i386) build
+architectures = ["amd64", "arm64"]
 multi_instance = true
 
 ldap = true
@@ -52,8 +53,8 @@ ram.runtime = "500M"
 [resources]
     [resources.sources]
         [resources.sources.main]
-        url = "https://github.com/mastodon/mastodon/archive/refs/tags/v4.7.6.tar.gz"
-        sha256 = "5b069da8bf9f281712e99fd1d3e22c11289131bc3632d76965f35759c931e4a7"
+        url = "https://github.com/mastodon/mastodon/archive/refs/tags/v5.0.0.tar.gz"
+        sha256 = "39c884eca772bc5e6f948dbe4a4d7b785202ec3606598deb240b98e0940324a3"
         autoupdate.strategy = "latest_github_release"
 
         [resources.sources.redis_migration]
@@ -83,13 +84,31 @@ ram.runtime = "500M"
     stream.default = 4000
 
     [resources.apt]
-    packages = "ffmpeg, libvips-tools, libpq-dev, libxml2-dev, libxslt1-dev, file, git, git-core, g++, libprotobuf-dev, protobuf-compiler, pkg-config, gcc, autoconf, bison, build-essential, libssl-dev, libyaml-dev, libreadline6-dev, zlib1g-dev, libncurses5-dev, libffi-dev, libgdbm6, libgdbm-dev, redis-tools, redis-server, rsync, postgresql, postgresql-contrib, libidn11-dev, libicu-dev, libjemalloc-dev, curl, apt-transport-https"
+    packages = "ffmpeg, libvips-tools, libpq-dev, libxml2-dev, libxslt1-dev, file, git, git-core, g++, libprotobuf-dev, protobuf-compiler, pkg-config, gcc, autoconf, bison, build-essential, libssl-dev, libyaml-dev, libreadline6-dev, zlib1g-dev, libncurses5-dev, libffi-dev, libgdbm6, libgdbm-dev, redis-tools, redis-server, rsync, postgresql, postgresql-contrib, libidn11-dev, libicu-dev, libjemalloc-dev, curl, apt-transport-https, iproute2"
+
+    # Mastodon 5.0 needs Redis >= 7.2. Debian 12 ships 7.0, so there redis-server comes
+    # from the official Redis repository, unless a recent enough Redis is already
+    # installed. Debian 13 ships Redis 8, so nothing is added there.
+    [resources.apt.extras.redis]
+    repo = "deb https://packages.redis.io/deb __YNH_DEBIAN_VERSION__ main"
+    key = "https://packages.redis.io/gpg"
+    packages_from_raw_bash = """
+        if [ "$YNH_DEBIAN_VERSION" = "bookworm" ]; then
+            v="$(dpkg-query --show --showformat='${Version}' redis-server 2>/dev/null || true)"
+            v="$(printf '%s' "$v" | sed 's/^[^:]*://')"
+            if [ -z "$v" ] || dpkg --compare-versions "$v" lt 7.2 2>/dev/null; then
+                echo "redis-server"
+                echo "redis-tools"
+            fi
+        fi
+        true
+    """
 
     [resources.database]
     type = "postgresql"
 
     [resources.nodejs]
-    version = "22"
+    version = "24"
 
     [resources.ruby]
-    version = "3.4.5"
+    version = "4.0.10"
