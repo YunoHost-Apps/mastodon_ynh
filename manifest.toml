@@ -5,7 +5,7 @@ name = "Mastodon"
 description.en = "Libre and federated social network"
 description.fr = "Réseau social libre et fédéré"
 
-version = "4.7.6~ynh1"
+version = "5.0.0~ynh1"
 
 maintainers = []
 
@@ -52,8 +52,8 @@ ram.runtime = "500M"
 [resources]
     [resources.sources]
         [resources.sources.main]
-        url = "https://github.com/mastodon/mastodon/archive/refs/tags/v4.7.6.tar.gz"
-        sha256 = "5b069da8bf9f281712e99fd1d3e22c11289131bc3632d76965f35759c931e4a7"
+        url = "https://github.com/mastodon/mastodon/archive/refs/tags/v5.0.0.tar.gz"
+        sha256 = "39c884eca772bc5e6f948dbe4a4d7b785202ec3606598deb240b98e0940324a3"
         autoupdate.strategy = "latest_github_release"
 
         [resources.sources.redis_migration]
@@ -89,7 +89,7 @@ ram.runtime = "500M"
     type = "postgresql"
 
     [resources.nodejs]
-    version = "22"
+    version = "24"
 
     [resources.ruby]
-    version = "3.4.5"
+    version = "4.0.10"
