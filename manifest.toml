@@ -89,7 +89,7 @@ ram.runtime = "500M"
     type = "postgresql"
 
     [resources.nodejs]
-    version = "22"
+    version = "24"
 
     [resources.ruby]
-    version = "3.4.5"
+    version = "4.0.10"
