@@ -21,7 +21,7 @@ Libre and federated social network
 
 
 ## Screenshots
-![Screenshot of Mastodon](./doc/screenshots/mastodon.png)
+![Screenshot of Mastodon](./doc/screenshots/mastodonv5.png)
 
 ## 📦 Developer info
 
