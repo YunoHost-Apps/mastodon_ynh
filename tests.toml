@@ -21,4 +21,4 @@ test_format = 1.0
     # Commits to test upgrade from
     # -------------------------------
    
-    test_upgrade_from.6897e027326453872d325ab421f74a6a9a50bb95.name = "4.7.5~ynh1"
+    test_upgrade_from.32cff68.name = "Upgrade from 4.7.9~ynh1 and ruby 3.4.5"
